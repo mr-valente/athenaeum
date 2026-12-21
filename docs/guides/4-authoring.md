@@ -19,6 +19,7 @@ content/
 │   └── statistically-speaking.md  Statistically Speaking app landing page
 └── projects/
     ├── index.md             Projects introduction
+    ├── peeper.md            Peeper app landing page
     ├── example.md           Draft Markdown example
     └── assets/
         └── example-data.csv
@@ -146,7 +147,7 @@ Names are lowercased; spaces and underscores become hyphens. Use ASCII letters, 
 
 Missing parent indexes are generated from published descendants. An empty directory builds a minimal home page. Each section lists its immediate children; the header lists top-level pages. Listings sort by ascending `order`, then title, then URL. Generated indexes use order `0`; add an `index.md` to customize one.
 
-`/quacktuaries/`, `/bernoulli/`, `/srs/` and `/statistically-speaking/` are reserved for the applications. Register future application slugs in `deploy/reserved-paths.json`; this reserves their entire first URL segment. System routes such as `/404/`, `/_health`, `/_content/`, and `/_astro/` cannot be content routes.
+`/quacktuaries/`, `/bernoulli/`, `/srs/`, `/statistically-speaking/` and `/peeper/` are reserved for the applications. Register future application slugs in `deploy/reserved-paths.json`; this reserves their entire first URL segment. System routes such as `/404/`, `/_health`, `/_content/`, and `/_astro/` cannot be content routes.
 
 ## Frontmatter
 

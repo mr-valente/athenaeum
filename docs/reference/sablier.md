@@ -1,6 +1,6 @@
 # On-demand applications
 
-The main Athenaeum website and Caddy remain running. Only the hosted Quacktuaries, Bernoulli, SRS and Statistically Speaking services carry `sablier.enable=true`. Each has its own project-qualified group, such as `athenaeum-quacktuaries` and `athenaeum-bernoulli`.
+The main Athenaeum website and Caddy remain running. Only the hosted Quacktuaries, Bernoulli, SRS, Statistically Speaking and Peeper services carry `sablier.enable=true`. Each has its own project-qualified group, such as `athenaeum-quacktuaries` and `athenaeum-bernoulli`.
 
 ## Policy and routing
 
@@ -17,7 +17,7 @@ Compose starts apps normally, including during deployment. Sablier adopts extern
 `deploy/caddy/apps.caddy` defines the shared app snippet, imported by both production and local entrypoints. `routes.caddy` supplies each app's tier, prefix, service name and display name. The snippet redirects the bare slug without losing its query, denies the private health endpoint before wake-up, calls Sablier, and only then strips the prefix and proxies to port 8000.
 
 - HTML GET requests receive the custom waiting page and automatically retry the original URL.
-- Other requests use the blocking strategy with a one-minute readiness timeout. POST bodies, API responses and assets are not replaced by a loading document. If the app is not ready in time the request is never forwarded; the client receives Sablier's `application/problem+json` error, which the Caddy plugin relays with HTTP 200, so API callers should check the content type rather than the status alone.
+- Other requests use the blocking strategy with a two-minute readiness timeout, set past the slowest app's cold start: Peeper reads about 760 MB of models from disk before its health check passes. `athenaeumctl verify` allows each app ten seconds more than that. POST bodies, API responses and assets are not replaced by a loading document. If the app is not ready in time the request is never forwarded; the client receives Sablier's `application/problem+json` error, which the Caddy plugin relays with HTTP 200, so API callers should check the content type rather than the status alone.
 - App Docker healthchecks determine readiness. The website fallback never passes through Sablier.
 
 The edge image compiles Caddy 2.11.4 with the pinned Sablier plugin v1.0.2. The server uses `sablierapp/sablier:1.18.0`. Rebuild the edge image when changing the plugin or Caddy routing.

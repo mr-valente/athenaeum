@@ -2,7 +2,7 @@
 
 This stack includes Sablier and uses the same separate app groups and session tiers as production. Use a Docker daemon that is not already managed by another Sablier instance: lifecycle discovery is daemon-wide even though groups are project-qualified. See [on-demand applications](../reference/sablier.md) for cold-start checks and the disposable smoke test.
 
-Run from the Athenaeum checkout, with the Quacktuaries, Bernoulli, SRS and Statistically Speaking checkouts beside it. Requires Docker Engine, Compose 2.24.4+ (for the local port override), and Python 3.
+Run from the Athenaeum checkout, with the Quacktuaries, Bernoulli, SRS, Statistically Speaking and Peeper checkouts beside it. Requires Docker Engine, Compose 2.24.4+ (for the local port override), and Python 3.
 
 ```bash
 ops/local-stack init
@@ -45,10 +45,21 @@ The local wrapper uses a separate Compose project, loopback ports, your UID/GID,
 | `bernoulli` | 8000 | Database at `/data`; temporary scratch | 1 GiB |
 | `srs` | 8000 | Database at `/data`; temporary scratch | 1 GiB |
 | `statistically-speaking` | 8000 | Database at `/data`; temporary scratch | 1 GiB |
+| `peeper` | 8000 | Database at `/data`; read-only model bundle at `/app/bundle`; 64 MiB of temporary scratch | 2 GiB |
 
 All services use non-root processes, read-only root filesystems, restricted capabilities, bounded logs, and health checks. Only Caddy publishes host ports. Apps share one private `apps` network; only Caddy also joins the outbound `default` network. Docker supplies service names and addresses. This intentionally treats our apps as trusted peers. Both apps trust proxy headers on their unpublished internal ports; Caddy sets them from the public request. A new untrusted app would need a separate boundary.
 
-Caddy redirects `/quacktuaries` to `/quacktuaries/`, `/bernoulli` to `/bernoulli/`, `/srs` to `/srs/` and `/statistically-speaking` to `/statistically-speaking/`, preserves queries, and strips the prefix upstream. App links, forms, assets, and redirects include the public prefix. Cookies have a unique name, app path, and production security flags. All apps on the domain still share one browser origin.
+Caddy redirects `/quacktuaries` to `/quacktuaries/`, `/bernoulli` to `/bernoulli/`, `/srs` to `/srs/`, `/statistically-speaking` to `/statistically-speaking/` and `/peeper` to `/peeper/`, preserves queries, and strips the prefix upstream. App links, forms, assets, and redirects include the public prefix. Cookies have a unique name, app path, and production security flags. All apps on the domain still share one browser origin.
+
+Peeper identifies nothing without its model bundle, which is not in Git. `init` creates the empty directory `.state/local/assets/peeper/bundle`; with it empty the local Peeper still starts, and its page says the bundle is missing (production does not count that as healthy). To listen locally, build the sound-only bundle in the Peeper checkout and copy it in:
+
+```bash
+(cd ../peeper && python3 lab/pipeline/hosted_bundle.py bundle bundle-hosted)
+cp -a --reflink=auto ../peeper/bundle-hosted/. .state/local/assets/peeper/bundle/
+ops/local-stack up --force-recreate --wait peeper
+```
+
+A browser gives a page the microphone only over HTTPS at a name the certificate covers, so test listening at the stack's own HTTPS address.
 
 Bind mounts require existing directories. Production also uses the filesystem UUID guard; a directory's existence alone does not prove that the block disk mounted. See [recovery](../guides/5-backup-and-recovery.md).
 

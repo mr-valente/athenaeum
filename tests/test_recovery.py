@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ops'))
-from athenaeum_ops.common import APPS, Failure, atomic_json, digest, guard_mount, load_config, operation_lock, preflight, run
+from athenaeum_ops.common import APPS, Failure, asset_dirs, atomic_json, digest, guard_mount, load_config, operation_lock, preflight, run
 from athenaeum_ops.archive import applications, inspect_database, snapshot_database, unpack_verified
 from athenaeum_ops.recovery import backup, export_snapshot, restore, retention_keep, cleanup_staging
 from athenaeum_ops.runtime import select_images
@@ -23,7 +23,7 @@ from athenaeum_ops.storage import LocalStore, OCIStore
 
 AGE = os.environ.get('ATHENAEUM_TEST_AGE') or shutil.which('age') or ''
 # The table each fixture database gets its one synthetic row in.
-PROFILES = {'accounts': 'users', 'srs': 'learners'}
+PROFILES = {'accounts': 'users', 'srs': 'learners', 'peeper': 'entries'}
 
 
 class Fixture(unittest.TestCase):
@@ -32,14 +32,14 @@ class Fixture(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.data = self.root / 'live'
-        for relative in ('edge/data', 'edge/config', 'backups/staging', *(f'apps/{app}/data' for app in APPS)):
+        for relative in ('edge/data', 'edge/config', 'backups/staging', 'assets/peeper/bundle', *(f'apps/{app}/data' for app in APPS)):
             (self.data / relative).mkdir(parents=True, mode=0o700)
         self.database = self.data / 'apps/quacktuaries/data/app.db'
         for app in APPS:
             self.create_database(app)
         for name in ('state', 'objects'):
             (self.root / name).mkdir(mode=0o700)
-        for name in ('secret', 'bernoulli-secret', 'srs-secret', 'show-secret', 'accounts-secret', 'compose.env', 'compose.yaml'):
+        for name in ('secret', 'bernoulli-secret', 'srs-secret', 'show-secret', 'peeper-secret', 'accounts-secret', 'compose.env', 'compose.yaml'):
             (self.root / name).write_text('fixture-' * 8)
             (self.root / name).chmod(0o600)
         self.cfg = {'schema': 1, 'mode': 'local', 'filesystem_uuid': '', 'data_root': str(self.data),
@@ -48,6 +48,7 @@ class Fixture(unittest.TestCase):
                     'session_secret': str(self.root / 'secret'), 'bernoulli_session_secret': str(self.root / 'bernoulli-secret'),
                     'srs_session_secret': str(self.root / 'srs-secret'),
                     'statistically_speaking_session_secret': str(self.root / 'show-secret'),
+                    'peeper_session_secret': str(self.root / 'peeper-secret'),
                     'accounts_session_secret': str(self.root / 'accounts-secret'),
                     'recipient': 'age1' + 'a' * 58,
                     'age_binary': AGE, 'bucket_cap_bytes': 10_000_000, 'max_snapshot_bytes': 2_000_000,
@@ -100,7 +101,7 @@ class Guards(Fixture):
                     self.fail('second lock must fail')
 
     def test_missing_secret_symlink_and_low_disk_fail(self):
-        for name in ('secret', 'bernoulli-secret', 'srs-secret', 'show-secret', 'accounts-secret'):
+        for name in ('secret', 'bernoulli-secret', 'srs-secret', 'show-secret', 'peeper-secret', 'accounts-secret'):
             secret = self.root / name
             secret.unlink()
             with self.assertRaises(Failure):
@@ -124,14 +125,23 @@ class Guards(Fixture):
         with self.assertRaisesRegex(Failure, 'Invalid recovery configuration'):
             load_config(self.config)
 
+    def test_an_apps_asset_directory_is_part_of_the_hosts_shape(self):
+        self.assertEqual(asset_dirs(self.cfg, 'peeper'), {'/app/bundle': self.data / 'assets/peeper/bundle'})
+        self.assertEqual({app for app in APPS if asset_dirs(self.cfg, app)}, {'peeper'})
+        preflight(self.cfg)
+        # Without the directory the app's read-only mount would fail and it could not start.
+        shutil.rmtree(self.data / 'assets/peeper')
+        with self.assertRaisesRegex(Failure, 'directory is missing'):
+            preflight(self.cfg)
+
     def test_image_selection_covers_exactly_the_restored_databases(self):
         both = {'schema': 2, 'applications': {app: {'hook': 'sqlite-v1', 'database': {}} for app in APPS}}
         one = {'schema': 1, 'application': 'quacktuaries', 'hook': 'sqlite-v1', 'database': {}}
         self.assertEqual(select_images(['sha256:a'], one), {'quacktuaries': 'sha256:a'})
         self.assertEqual(select_images(['accounts=sha256:c', 'bernoulli=sha256:b', 'quacktuaries=sha256:a', 'srs=sha256:d',
-                                        'statistically-speaking=sha256:e'], both),
+                                        'statistically-speaking=sha256:e', 'peeper=sha256:f'], both),
                          {'accounts': 'sha256:c', 'quacktuaries': 'sha256:a', 'bernoulli': 'sha256:b', 'srs': 'sha256:d',
-                          'statistically-speaking': 'sha256:e'})
+                          'statistically-speaking': 'sha256:e', 'peeper': 'sha256:f'})
         for values, manifest in ((['sha256:a'], both), (['quacktuaries=sha256:a'], both),
                                  (['quacktuaries=sha256:a', 'quacktuaries=sha256:b'], both),
                                  (['bernoulli=sha256:b'], one), (['other=sha256:c', 'quacktuaries=sha256:a'], one)):
@@ -212,6 +222,7 @@ class EncryptedRecovery(Fixture):
         self.assertEqual((target / 'secrets/bernoulli-session-secret').read_bytes(), (self.root / 'bernoulli-secret').read_bytes())
         self.assertEqual((target / 'secrets/srs-session-secret').read_bytes(), (self.root / 'srs-secret').read_bytes())
         self.assertEqual((target / 'secrets/statistically-speaking-session-secret').read_bytes(), (self.root / 'show-secret').read_bytes())
+        self.assertEqual((target / 'secrets/peeper-session-secret').read_bytes(), (self.root / 'peeper-secret').read_bytes())
         self.assertEqual((target / 'secrets/accounts-session-secret').read_bytes(), (self.root / 'accounts-secret').read_bytes())
         with self.assertRaises(Failure):
             restore(self.cfg, target, self.identity, result['snapshot'], store=self.store)
@@ -241,10 +252,24 @@ class EncryptedRecovery(Fixture):
         self.assertEqual(restored.read_text(), credentials)
         self.assertEqual(restored.stat().st_mode & 0o777, 0o600)
 
+    def test_what_is_in_an_asset_directory_is_never_part_of_a_snapshot(self):
+        # What the operator copied there is large, replaceable, and not the backup's business.
+        bundle = asset_dirs(self.cfg, 'peeper')['/app/bundle']
+        (bundle / 'manifest.json').write_text('{"version": "fixture"}')
+        (bundle / 'model.onnx').write_bytes(b'\0' * 4096)
+        with operation_lock(self.cfg):
+            result = backup(self.cfg, self.store, self.images)
+        target = self.root / 'restored-without-assets'
+        restore(self.cfg, target, self.identity, result['snapshot'], store=self.store)
+        restored = sorted(p.relative_to(target).as_posix() for p in target.rglob('*') if p.is_file())
+        self.assertEqual([name for name in restored if 'bundle' in name or 'assets' in name or 'onnx' in name], [])
+        self.assertTrue((target / 'apps/peeper/app.db').is_file())
+
     def test_new_app_without_database_is_archived_as_key_only(self):
         (self.data / 'apps/bernoulli/data/app.db').unlink()
         (self.data / 'apps/srs/data/app.db').unlink()
         (self.data / 'apps/statistically-speaking/data/app.db').unlink()
+        (self.data / 'apps/peeper/data/app.db').unlink()
         (self.data / 'apps/accounts/data/app.db').unlink()
         result = backup(self.cfg, self.store, {'quacktuaries': self.images['quacktuaries']})
         target = self.root / 'restored'

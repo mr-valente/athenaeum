@@ -32,6 +32,8 @@ class EcosystemTests(unittest.TestCase):
                 cls.ports[name] = sock.getsockname()[1]
             (cls.directory / name).mkdir()
             (cls.directory / (name + '-secret')).write_text((name + '-fixture-') * 5)
+        # Peeper is registered but not started: only its identity client is exercised.
+        (cls.directory / 'peeper-secret').write_text('peeper-fixture-' * 5)
         try:
             for name in ('accounts', 'bernoulli', 'quacktuaries'):
                 if name == 'bernoulli':
@@ -55,7 +57,7 @@ class EcosystemTests(unittest.TestCase):
                 if name == 'accounts':
                     import json
                     env.update(ACCOUNT_ORIGIN='https://valentemath.com', ACCOUNTS_APP_SECRETS=json.dumps({
-                        app: str(cls.directory / (app + '-secret')) for app in ('bernoulli', 'quacktuaries')}))
+                        app: str(cls.directory / (app + '-secret')) for app in ('bernoulli', 'peeper', 'quacktuaries')}))
                     cwd, module = ROOT, 'accounts'
                 else:
                     env.update(ACCOUNT_SERVICE_URL=f'http://127.0.0.1:{cls.ports["accounts"]}', ATHENAEUM_APP_ID=name)
@@ -218,6 +220,24 @@ class EcosystemTests(unittest.TestCase):
         response = self.request('quacktuaries', 'POST', '/account/link', guest,
                                 {'role': 'player', 'local_id': local_id, 'csrf_token': csrf})
         self.assertEqual(response.status_code, 409)
+
+    def test_an_app_without_classrooms_resolves_identity_through_the_same_contract(self):
+        """Peeper has no profiles to link, so it does not bundle the adapter: it makes the v1 identity call itself."""
+        sys.path.insert(0, str(ROOT.parent / 'peeper/src'))
+        from peeper.hosted.accounts import Accounts
+        url = f'http://127.0.0.1:{self.ports["accounts"]}'
+        secret = (self.directory / 'peeper-secret').read_text().strip()
+        who = Accounts(url, 'peeper', secret).resolve('alice-token')
+        self.assertEqual((who.account_id, who.keeps, who.unavailable), ('alice', True, False))
+        self.assertEqual(set(who.public()), {'name', 'kind'})  # what reaches the page; never the email
+        signed_out = Accounts(url, 'peeper', secret).resolve('no-such-token')
+        self.assertEqual((signed_out.user, signed_out.unavailable), (None, False))
+        # A wrong key, or another app's name with this key, is refused; the app then knows nobody, not somebody else.
+        for client in (Accounts(url, 'peeper', 'not-the-secret-' * 4), Accounts(url, 'bernoulli', secret)):
+            refused = client.resolve('alice-token')
+            self.assertEqual((refused.user, refused.unavailable), (None, True))
+        unreachable = Accounts('http://127.0.0.1:9', 'peeper', secret).resolve('alice-token')
+        self.assertEqual((unreachable.user, unreachable.unavailable), (None, True))
 
     def test_vendored_adapter_matches_contract(self):
         for app in ('bernoulli', 'quacktuaries', 'srs', 'statistically-speaking'):

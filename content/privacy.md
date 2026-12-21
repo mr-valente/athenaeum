@@ -14,6 +14,12 @@ Saved activity includes answers, scores, and classroom settings. Teachers can
 see results in their classrooms; other participants may see display names and
 scores on leaderboards. Your Google email is not shown there.
 
+Peeper identifies a recording on my server and does not keep it. It uses your
+location, rounded to about a kilometre, to weigh which frogs are likely. If you
+are signed in with Google, it saves a journal: the date, that rounded location,
+and the frogs named. Otherwise the journal stays in your browser. You can delete
+your journal from Peeper's account page.
+
 I use cookies to keep you signed in and remember classroom participation. Guest activity
 stays separate unless you choose to save it to your account.
 

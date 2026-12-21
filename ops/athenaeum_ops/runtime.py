@@ -71,6 +71,23 @@ with sqlite3.connect('file:/data/app.db?mode=ro',uri=True) as db:
   with urllib.request.urlopen('http://127.0.0.1:8000/x/full-monty/s/'+row[0]+'/state',timeout=3) as r:
    assert json.load(r)['session']['status']==row[1]
 print('Restored application HTTP and saved session state verified.')
+''', 'peeper': r'''
+import json,sqlite3,urllib.request
+# The restore test mounts no model bundle, so the strict /_health is not the question here:
+# /api/health says whether the app and its database are up without one.
+with urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3) as r:
+ health=json.load(r)
+ assert r.status==200 and health['status']=='ok' and health['database']=='ok'
+with urllib.request.urlopen('http://127.0.0.1:8000/',timeout=3) as r:
+ assert b'Peeper' in r.read()
+with sqlite3.connect('file:/data/app.db?mode=ro',uri=True) as db:
+ assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+ for table in ('entries','detections','reviews'):
+  db.execute('SELECT count(*) FROM '+table).fetchone()
+ for table in ('detections','reviews'):
+  orphans=db.execute('SELECT count(*) FROM '+table+' WHERE entry_id NOT IN (SELECT id FROM entries)').fetchone()[0]
+  assert orphans==0
+print('Restored application HTTP and saved journal verified.')
 ''', 'accounts': r'''
 import json,sqlite3,urllib.request
 with urllib.request.urlopen('http://127.0.0.1:8000/_health',timeout=3) as r:

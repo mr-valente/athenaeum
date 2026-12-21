@@ -21,4 +21,4 @@ strategy:
     show-details-by-default: false
     default-refresh-frequency: 5s
   blocking:
-    default-timeout: 1m
+    default-timeout: 2m

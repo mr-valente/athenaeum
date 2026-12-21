@@ -15,7 +15,7 @@ import tempfile
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from athenaeum_ops.common import APPS, Failure, data_dir, directory, guard_mount, load_config, operation_lock, regular, run, secret_path, validate_compose
+from athenaeum_ops.common import APPS, Failure, asset_dirs, data_dir, directory, guard_mount, load_config, operation_lock, regular, run, secret_path, validate_compose
 
 ROOT = Path(__file__).resolve().parent.parent
 AGE = {'x86_64': ('amd64', 'cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10'),
@@ -186,6 +186,11 @@ def install(args):
                 dest.mkdir(parents=True, exist_ok=True, mode=0o700)
                 directory(dest)
                 os.chmod(dest, 0o700)
+            # Assets are the operator's to fill and the app's only to read: root-owned,
+            # world-readable, and empty until something is copied in.
+            for dest in (path for app in APPS for path in asset_dirs(cfg, app).values()):
+                dest.mkdir(parents=True, exist_ok=True, mode=0o755)
+                directory(dest)
             for name in plan['units']:
                 install_file(ROOT / 'ops/systemd' / name, Path('/etc/systemd/system') / name, rollback)
             install_file(ROOT / 'ops/systemd/athenaeum-docker-guard.conf',

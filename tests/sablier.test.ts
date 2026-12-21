@@ -16,7 +16,9 @@ test('shared accounts stays awake with private API and outbound Google access', 
   assert.equal(account.labels, undefined);
   assert.equal(account.ports, undefined);
   assert.deepEqual(account.networks, ['apps', 'default']);
-  assert.deepEqual(account.secrets, ['accounts_session', 'bernoulli_session', 'quacktuaries_session', 'srs_session', 'statistically-speaking_session']);
+  assert.deepEqual(account.secrets, ['accounts_session', 'bernoulli_session', 'peeper_session', 'quacktuaries_session', 'srs_session', 'statistically-speaking_session']);
+  // Every managed app's key is mounted and named, so its API credential can be checked.
+  assert.deepEqual(Object.keys(JSON.parse(account.environment.ACCOUNTS_APP_SECRETS)), ['bernoulli', 'peeper', 'quacktuaries', 'srs', 'statistically-speaking']);
   assert(routes.includes('handle /internal/*'));
   assert(routes.includes('handle /auth/*'));
   assert(routes.includes('header_up -Cookie'));
@@ -24,7 +26,7 @@ test('shared accounts stays awake with private API and outbound Google access', 
 
 test('only app services opt in, with independent project-qualified groups', () => {
   const managed = Object.entries(compose.services).filter(([, service]: [string, any]) => service.labels?.['sablier.enable'] === 'true');
-  assert.deepEqual(managed.map(([name]) => name), ['quacktuaries', 'bernoulli', 'srs', 'statistically-speaking']);
+  assert.deepEqual(managed.map(([name]) => name), ['quacktuaries', 'bernoulli', 'srs', 'statistically-speaking', 'peeper']);
   const groups = managed.map(([name, service]: [string, any]) => {
     assert.equal(service.labels['sablier.group'], '${COMPOSE_PROJECT_NAME:-athenaeum}-' + name);
     assert.deepEqual(service.networks, ['apps']);
@@ -87,7 +89,28 @@ test('every managed app takes its session from a tier, and each tier carries its
   }));
   const managed = Object.entries(compose.services).filter(([, service]: [string, any]) => service.labels?.['sablier.enable'] === 'true').map(([name]) => name);
   assert.deepEqual([...routed.keys()], managed);
-  assert.deepEqual([...routed.values()], ['light', 'light', 'light', 'light']);
+  assert.deepEqual([...routed.values()], ['light', 'light', 'light', 'light', 'heavy']);
+});
+
+test('a cold app is waited for longer than the slowest one takes to start', () => {
+  // Peeper reads its models from disk before it is ready; its image allows two minutes.
+  assert.ok(snippets.includes('blocking {'));
+  assert.match(snippets, /\n\t+timeout 2m\n/);
+  assert.equal(config.strategy.blocking['default-timeout'], '2m');
+});
+
+test('a heavy app is bounded, yields the processor, and reads its assets without owning them', () => {
+  const peeper = compose.services.peeper;
+  assert.equal(peeper.mem_limit, '2g');
+  assert.ok(peeper.cpu_shares < 1024, 'classroom apps go first under contention');
+  const assets = peeper.volumes.filter((mount: any) => mount.target !== '/data');
+  assert.deepEqual(assets.map((mount: any) => mount.target), ['/app/bundle']);
+  for (const mount of assets) {
+    assert.equal(mount.read_only, true);
+    assert.equal(mount.bind.create_host_path, false);
+    // Outside apps/, where every directory must have a backup hook.
+    assert.equal(mount.source, '${DATA_ROOT:-/srv/athenaeum}/assets/peeper/bundle');
+  }
 });
 
 test('the shortest tier is the default for adopted apps; verify renews them at their tier', () => {

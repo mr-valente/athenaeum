@@ -21,6 +21,7 @@ class AccountTests(unittest.TestCase):
         self.settings = Settings(Path(self.temp.name) / 'app.db', 'test-secret-' * 4,
                                  origin='https://valentemath.com', production=True,
                                  clients={'bernoulli': app_key('bernoulli-secret-' * 4, 'bernoulli'),
+                                          'peeper': app_key('peeper-secret-' * 4, 'peeper'),
                                           'quacktuaries': app_key('quack-secret-' * 4, 'quacktuaries'),
                                           'srs': app_key('srs-secret-' * 6, 'srs'),
                                           'statistically-speaking': app_key('show-secret-' * 4, 'statistically-speaking')})
@@ -133,6 +134,7 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn('Sign out on every device', html)
         self.assertIn('href="/bernoulli/account">Bernoulli</a>', html)
         self.assertIn('href="/srs/account">SRS</a>', html)
+        self.assertIn('href="/peeper/account">Peeper</a>', html)
         self.assertIn('href="/statistically-speaking/account">Statistically Speaking</a>', html)
         self.assertNotIn('href="/bernoulli/"', html)
         self.assertNotIn('class="google-signin"', html)

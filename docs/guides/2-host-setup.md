@@ -126,10 +126,11 @@ The VM uses these defaults:
 | Bernoulli | `valentemath/bernoulli:latest-athenaeum` |
 | SRS | `valentemath/srs:latest-athenaeum` |
 | Statistically Speaking | `valentemath/statistically-speaking:latest-athenaeum` |
+| Peeper | `valentemath/peeper:latest-athenaeum` |
 
-For a new system, use published images or follow [image builds](../development/image-builds.md) to publish from the workstation. Athenaeum, Quacktuaries, Bernoulli, SRS and Statistically Speaking have independent releases. Public repositories need no VM registry credentials; private ones require `sudo docker login` with pull access.
+For a new system, use published images or follow [image builds](../development/image-builds.md) to publish from the workstation. Athenaeum, Quacktuaries, Bernoulli, SRS, Statistically Speaking and Peeper have independent releases. Peeper also needs its model bundle copied to the data disk before it can start; see [daily usage](3-daily-usage.md#peepers-model-bundle). Public repositories need no VM registry credentials; private ones require `sudo docker login` with pull access.
 
-For disaster recovery, set compatible retained versions/digests from the selected backup in `/etc/athenaeum/compose.env` before pulling. Its `ATHENAEUM_IMAGE`, `EDGE_IMAGE`, `QUACKTUARIES_IMAGE`, `BERNOULLI_IMAGE`, `SRS_IMAGE` and `STATISTICALLY_SPEAKING_IMAGE` overrides take precedence over Compose defaults. Keep the matching image releases available independently of the old VM.
+For disaster recovery, set compatible retained versions/digests from the selected backup in `/etc/athenaeum/compose.env` before pulling. Its `ATHENAEUM_IMAGE`, `EDGE_IMAGE`, `QUACKTUARIES_IMAGE`, `BERNOULLI_IMAGE`, `SRS_IMAGE`, `STATISTICALLY_SPEAKING_IMAGE` and `PEEPER_IMAGE` overrides take precedence over Compose defaults. Keep the matching image releases available independently of the old VM.
 
 **VM:**
 

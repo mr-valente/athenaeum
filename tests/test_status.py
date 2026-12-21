@@ -131,7 +131,7 @@ class StatusTests(unittest.TestCase):
                 self.assertIn('wakes sleeping apps', output.getvalue())
                 for app in APPS.values():
                     prefix = 'https://example.test' + app['root_path']
-                    self.assertIn((prefix + '/', 70), opened)
+                    self.assertIn((prefix + '/', verification.WAKE_TIMEOUT), opened)
                     self.assertIn(prefix + '/_health', urls)
                 if error is None:
                     self.assertIn('metadata access denied', output.getvalue())

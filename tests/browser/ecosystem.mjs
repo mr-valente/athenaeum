@@ -75,6 +75,19 @@ assert.equal((await request('/statistically-speaking/_health')).status, 404);
 const seat = await request('/statistically-speaking/join');
 assert.equal(seat.status, 303);
 assert.equal(seat.headers.location, '/account/login?return_to=%2Fstatistically-speaking%2Fjoin');
+// Peeper has no classrooms: one public page under its prefix, with its account view inside it.
+const pond = await request('/peeper?from=projects');
+assert.equal(pond.status, 308);
+assert.equal(pond.headers.location, '/peeper/?from=projects');
+const frog = await request('/peeper/');
+assert.equal(frog.status, 200);
+assert(frog.body.includes('Peeper') && frog.body.includes('data-root="/peeper"') && frog.body.includes('/peeper/assets/'));
+assert.equal(frog.headers['x-peeper'], '1');
+assert.equal((await request('/peeper/_health')).status, 404);
+const corner = await request('/peeper/account');
+assert.equal(corner.status, 303);
+assert.equal(corner.headers.location, '/peeper/#account');
+assert.equal((await request('/projects/peeper/')).status, 200);
 const forged = await request(prefix + '/admin/dashboard', {
   headers: { 'X-Forwarded-Proto': 'http', 'X-Forwarded-Host': 'attacker.invalid', 'Forwarded': 'host=attacker.invalid;proto=http' },
 });

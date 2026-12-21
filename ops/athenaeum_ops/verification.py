@@ -5,6 +5,10 @@ from urllib.parse import urljoin
 from .common import APPS, preflight, validate_compose, compose, containers_healthy, run, Failure
 from .cli import stack_status
 
+# How long one app may take to answer its first request from cold. Sablier's
+# blocking strategy waits two minutes (deploy/caddy/apps.caddy); this is a little more.
+WAKE_TIMEOUT = 130
+
 
 def say(message):
     print(message, flush=True)
@@ -42,7 +46,7 @@ def verify(cfg):
     say('Checking app routes wakes sleeping apps and renews their idle sessions.')
     for app in APPS.values():
         prefix = origin + app['root_path']
-        probe(opener, prefix + '/', 200, timeout=70)
+        probe(opener, prefix + '/', 200, timeout=WAKE_TIMEOUT)
         probe(opener, prefix + '?source=setup', 308, prefix + '/?source=setup')
         probe(opener, prefix + '/_health', 404)
     if not containers_healthy(stack_status(cfg)['containers'], allow_sleeping=False):

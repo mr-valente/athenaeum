@@ -34,3 +34,12 @@ services:
   statistically-speaking:
     build: ../statistically-speaking
     pull_policy: never
+  peeper:
+    build:
+      context: ../peeper
+      target: athenaeum
+    pull_policy: never
+    environment:
+      # A checkout without the model bundle still gives a stack that comes up:
+      # the page loads and says the bundle is missing. Production stays strict.
+      PEEPER_REQUIRE_BUNDLE: '0'

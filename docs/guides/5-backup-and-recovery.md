@@ -6,12 +6,12 @@ Keep an encrypted backup outside Oracle, its SHA256, the private age identity, s
 
 Each verified snapshot contains:
 
-- Each registered SQLite database (Quacktuaries, Bernoulli, SRS, Statistically Speaking, accounts), captured through SQLite's online backup API.
+- Each registered SQLite database (Quacktuaries, Bernoulli, SRS, Statistically Speaking, Peeper, accounts), captured through SQLite's online backup API.
 - Each app's persistent session-signing key, plus the account service's private Google credentials.
 - Compose definitions, Compose environment, and recovery configuration.
 - A manifest with file checksums, per-app database schema/counts, architecture and running image IDs/digests.
 
-Caddy's certificate cache is not archived; certificates are reissued on a replacement host. The static website is recovered from Git and its image. No registered service has uploads. An app that has not started yet is archived as its key alone. Adding application data requires explicit backup/restore support. Snapshots made before Bernoulli's registration (manifest schema 1) remain restorable and contain only Quacktuaries. Snapshots made before accounts was registered contain no shared account history.
+Caddy's certificate cache is not archived; certificates are reissued on a replacement host. The static website is recovered from Git and its image. No registered service has uploads: Peeper identifies a recording in memory and keeps only a journal of results in its database. Its model bundle under `assets/` is never archived; a replacement host gets it from the workstation again, as in [daily usage](3-daily-usage.md#peepers-model-bundle). An app that has not started yet is archived as its key alone. Adding application data requires explicit backup/restore support. Snapshots made before Bernoulli's registration (manifest schema 1) remain restorable and contain only Quacktuaries. Snapshots made before accounts was registered contain no shared account history.
 
 Uploads are downloaded and checked by SHA256 before their commit object is written and verified. Only committed snapshots appear in `athenaeumctl list`. A restore drill separately proves decryption and application startup.
 
@@ -223,10 +223,11 @@ athenaeumctl restore-test \
   --image quacktuaries=REPLACE_IMMUTABLE_IMAGE_ID_OR_REPOSITORY_DIGEST \
   --image bernoulli=REPLACE_IMMUTABLE_IMAGE_ID_OR_REPOSITORY_DIGEST \
   --image srs=REPLACE_IMMUTABLE_IMAGE_ID_OR_REPOSITORY_DIGEST \
-  --image statistically-speaking=REPLACE_IMMUTABLE_IMAGE_ID_OR_REPOSITORY_DIGEST
+  --image statistically-speaking=REPLACE_IMMUTABLE_IMAGE_ID_OR_REPOSITORY_DIGEST \
+  --image peeper=REPLACE_IMMUTABLE_IMAGE_ID_OR_REPOSITORY_DIGEST
 ```
 
-Each image must already be present and match the snapshot's record for that app. Supply exactly one `--image APP=…` per restored database; a bare reference is accepted only for a snapshot holding a single database, such as one made before Bernoulli's registration. The test runs each app in turn on a copy of its recovered data in an isolated container and leaves the validated restore directory for inspection. `restore` validates data without executing an image; use it first when reviewing a rebuild or architecture change. Remove temporary private identities after use.
+Each image must already be present and match the snapshot's record for that app. Supply exactly one `--image APP=…` per restored database; a bare reference is accepted only for a snapshot holding a single database, such as one made before Bernoulli's registration. The test runs each app in turn on a copy of its recovered data in an isolated container and leaves the validated restore directory for inspection. Peeper is tested without its model bundle: the probe checks its journal and its page, not identification. `restore` validates data without executing an image; use it first when reviewing a rebuild or architecture change. Remove temporary private identities after use.
 
 ## Image rollback
 
@@ -236,7 +237,7 @@ Choose a retained version compatible with the current database. Edit `/etc/athen
 QUACKTUARIES_IMAGE=valentemath/quacktuaries:v0.1.0-athenaeum
 ```
 
-Then run `athenaeumctl docker pull --deploy` and `athenaeumctl verify`. Use `BERNOULLI_IMAGE`, `SRS_IMAGE`, `STATISTICALLY_SPEAKING_IMAGE`, `ATHENAEUM_IMAGE` or `EDGE_IMAGE` for the other services. Remove a pin when ready to follow the moving tag again. This takes a backup but does not reverse database migrations; incompatible schemas need the deliberate data-recovery procedure above.
+Then run `athenaeumctl docker pull --deploy` and `athenaeumctl verify`. Use `BERNOULLI_IMAGE`, `SRS_IMAGE`, `STATISTICALLY_SPEAKING_IMAGE`, `PEEPER_IMAGE`, `ATHENAEUM_IMAGE` or `EDGE_IMAGE` for the other services. Remove a pin when ready to follow the moving tag again. This takes a backup but does not reverse database migrations; incompatible schemas need the deliberate data-recovery procedure above.
 
 ## Cleanup after a drill or recovery
 

@@ -8,7 +8,8 @@ Caddy (HTTPS)
   ├─ /quacktuaries/   → Quacktuaries classroom app
   ├─ /bernoulli/      → Bernoulli coin-flip experiments
   ├─ /srs/            → SRS spaced repetition flashcards
-  └─ /statistically-speaking/ → Statistically Speaking game-show rounds
+  ├─ /statistically-speaking/ → Statistically Speaking game-show rounds
+  └─ /peeper/         → Peeper frog and toad identification by sound
 
 Block volume → persistent data
 Oracle bucket → encrypted backups
@@ -36,6 +37,7 @@ build quacktuaries
 build bernoulli
 build srs
 build statistically-speaking
+build peeper
 ```
 
 Each project has its own image repository and version counter. Athenaeum publishes its site and edge; each app publishes standalone and Athenaeum variants together. See [image builds](docs/development/image-builds.md).

@@ -67,6 +67,8 @@ def atomic_json(path, data):
 # apps/<name>/data/app.db and one persistent signing key named by the config
 # key below. Its Compose service, secret (<name>_session), image override
 # (<NAME>_IMAGE, hyphens as underscores) and public prefix all derive from the name.
+# An app may also name assets: read-only directories under assets/<name>/ that
+# the operator fills by hand (Peeper's model bundle). See asset_dirs().
 APPS = {
     'accounts': {'secret': 'accounts_session_secret', 'root_path': '/account', 'always_awake': True,
                  'tables': {'users', 'identities', 'account_sessions', 'performance', 'account_audit'}},
@@ -79,6 +81,8 @@ APPS = {
     'statistically-speaking': {'secret': 'statistically_speaking_session_secret', 'root_path': '/statistically-speaking',
                                'tables': {'teachers', 'sessions', 'players', 'full_monty_tables', 'full_monty_seats',
                                           'full_monty_requests', 'full_monty_games', 'full_monty_votes'}},
+    'peeper': {'secret': 'peeper_session_secret', 'root_path': '/peeper',
+               'tables': {'entries', 'detections', 'reviews'}, 'assets': {'/app/bundle': 'bundle'}},
 }
 SERVICES = ('edge', 'athenaeum', 'socket-proxy', 'sablier', *APPS)
 
@@ -120,6 +124,17 @@ def data_dir(cfg, app):
     return Path(cfg['data_root']) / 'apps' / app / 'data'
 
 
+def asset_dirs(cfg, app):
+    """Read-only directories an app is given beside its database: {container path: host path}.
+
+    They hold what the operator copies there, are rebuilt from their source instead of being
+    restored, and are mounted read-only. They sit outside apps/, where every directory must
+    have a backup hook, so no snapshot ever includes or waits on them.
+    """
+    root = Path(cfg['data_root']) / 'assets' / app
+    return {target: root / name for target, name in APPS[app].get('assets', {}).items()}
+
+
 # The host report is one bare object name, so it can never fall under the
 # backup prefix and is never mistaken for a recovery point.
 REPORT_OBJECT_NAME = re.compile(r'[a-zA-Z0-9._-]+')
@@ -136,6 +151,7 @@ DEFAULTS = {
     'bernoulli_session_secret': '/etc/athenaeum/bernoulli-session-secret',
     'srs_session_secret': '/etc/athenaeum/srs-session-secret',
     'statistically_speaking_session_secret': '/etc/athenaeum/statistically-speaking-session-secret',
+    'peeper_session_secret': '/etc/athenaeum/peeper-session-secret',
     'accounts_session_secret': '/etc/athenaeum/accounts-session-secret',
     'age_binary': '/opt/athenaeum/tools/age', 'bucket_cap_bytes': 8_000_000_000,
     'max_snapshot_bytes': 1_000_000_000, 'max_restore_bytes': 4_000_000_000,
@@ -223,7 +239,8 @@ def guard_mount(cfg):
 def preflight(cfg):
     result = guard_mount(cfg)
     root = Path(cfg['data_root'])
-    for child in [*(data_dir(cfg, app) for app in APPS), *(root / r for r in ('edge/data', 'edge/config', 'backups/staging'))]:
+    assets = [path for app in APPS for path in asset_dirs(cfg, app).values()]
+    for child in [*(data_dir(cfg, app) for app in APPS), *assets, *(root / r for r in ('edge/data', 'edge/config', 'backups/staging'))]:
         directory(child)
         if child.stat().st_dev != root.stat().st_dev:
             raise Failure(f'Unexpected nested filesystem: {child}')
@@ -304,6 +321,12 @@ def validate_compose(cfg):
     for app in APPS:
         if model['secrets'][app + '_session']['file'] != str(secret_path(cfg, app)):
             raise Failure(f'Compose signing key for {app} does not match recovery configuration')
+        actual = {v['target']: v for v in model['services'][app]['volumes']}
+        for dest, source in asset_dirs(cfg, app).items():
+            mount = actual.get(dest, {})
+            if (mount.get('type') != 'bind' or mount.get('source') != str(source) or not mount.get('read_only')
+                    or mount.get('bind', {}).get('create_host_path', True)):
+                raise Failure(f'Compose asset mount for {app} must be the read-only directory {source}')
     return model
 
 

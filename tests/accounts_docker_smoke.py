@@ -61,7 +61,7 @@ class ContainerEcosystem(EcosystemTests):
                 '--tmpfs', '/tmp:size=16777216,mode=1777,noexec,nosuid,nodev',
                 '-p', f'127.0.0.1:{cls.ports[name]}:8000',
                 '--mount', f'type=bind,src={cls.directory / name},dst={cls.directory / name}']
-        for secret in (('accounts', 'bernoulli', 'quacktuaries') if name == 'accounts' else (name,)):
+        for secret in (('accounts', 'bernoulli', 'peeper', 'quacktuaries') if name == 'accounts' else (name,)):
             path = cls.directory / (secret + '-secret')
             args += ['--mount', f'type=bind,src={path},dst={path},readonly']
         for key, value in env.items():
@@ -95,7 +95,7 @@ class ContainerEcosystem(EcosystemTests):
         snippets = self.directory / 'apps.caddy'
         # The production routes are unchanged; bypass lifecycle management only.
         # This daemon may already have a Sablier manager, so never launch another.
-        snippets.write_text('''(light) {
+        tier = '''{
             handle {args[0]} {
                 redir {args[0]}/ 308
             }
@@ -107,7 +107,9 @@ class ContainerEcosystem(EcosystemTests):
                 }
             }
         }
-        ''')
+        '''
+        # One stand-in per tier the production routes name.
+        snippets.write_text('(light) ' + tier + '(heavy) ' + tier)
         website = self.network + '-website'
         docker('run', '-d', '--pull', 'never', '--name', website, '--network', self.network,
                '--network-alias', 'athenaeum', '--read-only', '--cap-drop', 'ALL',

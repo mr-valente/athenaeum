@@ -109,6 +109,8 @@ and the percentage recalled among cards seen before, revised as the day goes on.
 Statistically Speaking publishes one revealed Full Monty game per Google-linked
 contestant: the decision, whether it won, whether the first pick was right, and
 the table, game number and rule in force.
+Peeper publishes no performance: it has no scores, only a visitor's own journal
+of frogs heard, which stays in Peeper's database.
 Active-game summaries and unrevealed truths are not exposed. Raw details appear
 in the JSON export; the overview displays scalar metrics and context.
 
@@ -118,6 +120,21 @@ copies. App-owned `performance.py` implements finalized snapshots. SRS has no
 classrooms: one profile per account, linked as `player`, exposed to the adapter
 under the names it expects. Its account page lists the app as SRS. Other
 frameworks can implement the same contract.
+
+Peeper is the example that does. It has no classrooms, teachers, seats or
+profiles to link, so it does not bundle the adapter: its `hosted/accounts.py`
+makes the v1 identity call itself, with the documented key, on every request
+that reads or writes a journal, and stores nothing about a person but the
+account ID. A Google account's journal is kept on the server under that ID.
+For anyone else, a shared guest included, nothing is kept on the server:
+each answer goes back signed with the app's own secret and stays in the
+visitor's browser, and its account page offers to save those entries once a
+Google account is signed in. That signature is the browser proof, and saving
+is always asked for. Requests that change a journal must come from the
+site's own pages. During an account-service outage recordings are still
+identified and handed back signed; no journal is read or written until
+identity can be checked again. `tests/test_ecosystem.py` runs its client
+against the real service.
 
 `ecosystem_links` and `ecosystem_outbox` are additive tables. Bernoulli removes
 its older name uniqueness constraints at startup in a transaction, preserving

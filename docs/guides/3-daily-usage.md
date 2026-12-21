@@ -24,6 +24,7 @@ build quacktuaries
 build bernoulli
 build srs
 build statistically-speaking
+build peeper
 ```
 
 Each project has its own version; the apps publish both standalone and hosted variants. See [image builds](../development/image-builds.md) for first versions and build checks.
@@ -63,6 +64,35 @@ athenaeumctl verify
 ```
 
 `self update` creates the app's empty data directory and persistent signing key under `/etc/athenaeum`; it never replaces an existing key. The backup taken by `docker pull --deploy` records the new app as key-only until its first start creates a database. `verify` then probes every registered prefix.
+
+An app with read-only assets, which today means Peeper, also gets its empty asset directory from `self update`. Fill it before `docker pull --deploy`: the app is not healthy without it, and the deploy waits for health.
+
+## Peeper's model bundle
+
+Peeper's sound models and species sheets are not in its image. They are a directory, built on the workstation and copied to the data disk, that the container reads and never writes: `/srv/athenaeum/assets/peeper/bundle`. It is outside `apps/`, so no backup includes it; it is rebuilt from the workstation, not restored.
+
+On the workstation, in the Peeper checkout, make the sound-only bundle from the full one and send it to your login's home directory on the VM:
+
+```fish
+python3 lab/pipeline/hosted_bundle.py bundle bundle-hosted
+rsync -a --delete --info=progress2 -e 'ssh -i ~/.ssh/athenaeum-oracle' bundle-hosted/ ubuntu@REPLACE_VM_IP:peeper-bundle/
+```
+
+On the VM, put it in place as root-owned, world-readable files, then remove the copy:
+
+```bash
+sudo rsync -a --delete --chown=root:root --chmod=D755,F644 ~/peeper-bundle/ /srv/athenaeum/assets/peeper/bundle/
+rm -rf ~/peeper-bundle
+```
+
+The bundle is about 780 MB; the home-directory copy needs that much free on the boot volume for a moment. A first installation continues with `athenaeumctl docker pull --deploy`. To put a newer bundle in service, copy it the same way and restart the one container, outside classroom use:
+
+```bash
+sudo docker restart athenaeum-peeper-1
+athenaeumctl verify
+```
+
+A stopped Peeper picks the new bundle up when it next wakes, with no restart. `https://valentemath.com/peeper/api/health` names the bundle in service and, once someone has used it, how long a five-second window takes to identify (`window_ms`).
 
 Keep domain/email and image overrides in `/etc/athenaeum/compose.env`, backup settings in `/etc/athenaeum/recovery.json`, and secrets/data outside Git. To inspect checkout changes, use `athenaeumctl repo status` and, as its owner, `git -C /opt/athenaeum/stack diff`.
 
