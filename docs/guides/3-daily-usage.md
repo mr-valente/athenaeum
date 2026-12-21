@@ -71,21 +71,27 @@ An app with read-only assets, which today means Peeper, also gets its empty asse
 
 Peeper's sound models and species sheets are not in its image. They are a directory, built on the workstation and copied to the data disk, that the container reads and never writes: `/srv/athenaeum/assets/peeper/bundle`. It is outside `apps/`, so no backup includes it; it is rebuilt from the workstation, not restored.
 
-On the workstation, in the Peeper checkout, make the sound-only bundle from the full one and send it to your login's home directory on the VM:
+On the workstation, in the Peeper checkout, make the sound-only bundle from the full one, pack it as root-owned, world-readable files, and send the archive to your login's home directory on the VM:
 
 ```fish
 python3 lab/pipeline/hosted_bundle.py bundle bundle-hosted
-rsync -a --delete --info=progress2 -e 'ssh -i ~/.ssh/athenaeum-oracle' bundle-hosted/ ubuntu@REPLACE_VM_IP:peeper-bundle/
+tar -C bundle-hosted --owner=0 --group=0 --mode='u=rwX,go=rX' -cf /tmp/peeper-bundle.tar .
+scp -i ~/.ssh/athenaeum-oracle /tmp/peeper-bundle.tar ubuntu@REPLACE_VM_IP:
+rm /tmp/peeper-bundle.tar
 ```
 
-On the VM, put it in place as root-owned, world-readable files, then remove the copy:
+On the VM, read the archive through once and, only if that succeeds, empty the directory, unpack into it and remove the archive:
 
 ```bash
-sudo rsync -a --delete --chown=root:root --chmod=D755,F644 ~/peeper-bundle/ /srv/athenaeum/assets/peeper/bundle/
-rm -rf ~/peeper-bundle
+tar -tf ~/peeper-bundle.tar > /dev/null \
+  && sudo find /srv/athenaeum/assets/peeper/bundle -mindepth 1 -delete \
+  && sudo tar -C /srv/athenaeum/assets/peeper/bundle -xf ~/peeper-bundle.tar \
+  && rm ~/peeper-bundle.tar
 ```
 
-The bundle is about 780 MB; the home-directory copy needs that much free on the boot volume for a moment. A first installation continues with `athenaeumctl docker pull --deploy`. To put a newer bundle in service, copy it the same way and restart the one container, outside classroom use:
+An upload that was cut short stops at the first step with `Unexpected EOF in archive` and leaves the bundle in place as it was; send the archive again. These steps use `tar` and `scp` because the host has no `rsync`.
+
+The archive is about 810 MB; it needs that much free on the boot volume for a moment. A first installation continues with `athenaeumctl docker pull --deploy`. To put a newer bundle in service, copy it the same way and restart the one container, outside classroom use:
 
 ```bash
 sudo docker restart athenaeum-peeper-1
